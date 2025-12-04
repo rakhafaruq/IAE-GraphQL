@@ -13,6 +13,10 @@ type Mutation {
   deletePlanet(id: ID!): Boolean
   createCharacter(input: CreateCharacterInput!): Character
   assignStarship(input: AssignStarshipInput!): Character
+  updateCharacter(input: UpdateCharacterInput!): Character
+  deleteCharacter(id: ID!): Boolean
+  updateStarship(input: UpdateStarshipInput!): Starship
+  deleteStarship(id: ID!): Boolean
 }
 
 input CreatePlanetInput {
@@ -37,6 +41,20 @@ input CreateCharacterInput {
 input AssignStarshipInput {
   characterId: ID!
   starshipId: ID!
+}
+
+input UpdateCharacterInput {
+  id: ID!
+  name: String
+  species: String
+  homePlanetId: Int
+}
+
+input UpdateStarshipInput {
+  id: ID!
+  name: String
+  model: String
+  manufacturer: String
 }
 
 type Character {

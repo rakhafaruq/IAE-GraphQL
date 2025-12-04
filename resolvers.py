@@ -232,4 +232,110 @@ def resolve_assign_starship(_, info, input):
     finally:
         conn.close()
 
+# --- TAMBAHAN RESOLVER TUGAS ---
+
+@mutation.field("updateCharacter")
+def resolve_update_character(_, info, input):
+    conn = get_db_connection()
+    try:
+        # 1. Cari data lama dulu
+        char_id = input["id"]
+        character = conn.execute("SELECT id, name, species, home_planet_id FROM characters WHERE id = ?", (char_id,)).fetchone()
+        if not character:
+            raise Exception(f"Karakter dengan ID {char_id} tidak ditemukan.")
+
+        # 2. Validasi Planet (jika user ingin mengubah planet asal)
+        if "homePlanetId" in input:
+            planet = conn.execute("SELECT id FROM planets WHERE id = ?", (input["homePlanetId"],)).fetchone()
+            if not planet:
+                raise Exception(f"Planet dengan ID {input['homePlanetId']} tidak ditemukan.")
+
+        # 3. Lakukan Update
+        # Kita gunakan input.get("field", nilai_lama) agar jika user tidak isi, data lama tetap dipakai.
+        conn.execute(
+            "UPDATE characters SET name = ?, species = ?, home_planet_id = ? WHERE id = ?",
+            (
+                input.get("name", character["name"]),
+                input.get("species", character["species"]),
+                input.get("homePlanetId", character["home_planet_id"]),
+                char_id,
+            ),
+        )
+        conn.commit()
+        
+        # 4. Ambil data terbaru untuk dikembalikan ke API
+        updated_char = conn.execute("SELECT id, name, species, home_planet_id FROM characters WHERE id = ?", (char_id,)).fetchone()
+        return dict(updated_char)
+    except sqlite3.IntegrityError:
+        conn.rollback()
+        raise Exception("Nama karakter sudah digunakan.")
+    finally:
+        conn.close()
+
+@mutation.field("deleteCharacter")
+def resolve_delete_character(_, info, id):
+    conn = get_db_connection()
+    try:
+        # Cek apakah karakter ada
+        character = conn.execute("SELECT id FROM characters WHERE id = ?", (id,)).fetchone()
+        if not character:
+            raise Exception(f"Karakter dengan ID {id} tidak ditemukan.")
+        
+        # PENTING: Hapus dulu data di tabel penghubung (many-to-many)
+        # Agar tidak ada data sampah di tabel character_starships
+        conn.execute("DELETE FROM character_starships WHERE character_id = ?", (id,))
+        
+        # Baru hapus karakternya
+        conn.execute("DELETE FROM characters WHERE id = ?", (id,))
+        conn.commit()
+        return True
+    finally:
+        conn.close()
+
+@mutation.field("updateStarship")
+def resolve_update_starship(_, info, input):
+    conn = get_db_connection()
+    try:
+        ship_id = input["id"]
+        ship = conn.execute("SELECT id, name, model, manufacturer FROM starships WHERE id = ?", (ship_id,)).fetchone()
+        if not ship:
+            raise Exception(f"Kapal dengan ID {ship_id} tidak ditemukan.")
+
+        conn.execute(
+            "UPDATE starships SET name = ?, model = ?, manufacturer = ? WHERE id = ?",
+            (
+                input.get("name", ship["name"]),
+                input.get("model", ship["model"]),
+                input.get("manufacturer", ship["manufacturer"]),
+                ship_id,
+            ),
+        )
+        conn.commit()
+        
+        updated_ship = conn.execute("SELECT id, name, model, manufacturer FROM starships WHERE id = ?", (ship_id,)).fetchone()
+        return dict(updated_ship)
+    except sqlite3.IntegrityError:
+        conn.rollback()
+        raise Exception("Nama kapal sudah digunakan.")
+    finally:
+        conn.close()
+
+@mutation.field("deleteStarship")
+def resolve_delete_starship(_, info, id):
+    conn = get_db_connection()
+    try:
+        ship = conn.execute("SELECT id FROM starships WHERE id = ?", (id,)).fetchone()
+        if not ship:
+            raise Exception(f"Kapal dengan ID {id} tidak ditemukan.")
+            
+        # Hapus relasi di tabel penghubung juga
+        conn.execute("DELETE FROM character_starships WHERE starship_id = ?", (id,))
+        
+        # Hapus kapal
+        conn.execute("DELETE FROM starships WHERE id = ?", (id,))
+        conn.commit()
+        return True
+    finally:
+        conn.close()
+
 resolvers = [query, mutation, character_type, planet_type, starship_type]
